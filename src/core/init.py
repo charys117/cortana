@@ -96,7 +96,13 @@ asyncio.set_event_loop(_loop)
 cfg = _loop.run_until_complete(_bootstrap_cfg())
 # set up httpx client and discord bot
 httpx_client = httpx.AsyncClient(proxy=os.getenv("PROXY"))
-bot = discord.Bot(intents=discord.Intents.all(), proxy=os.getenv("PROXY"))
+# every intent except presence and typing: nothing reads member status or
+# typing indicators, and those two are the chattiest gateway events (a presence
+# update per Spotify track, a typing event every few seconds while typing)
+intents = discord.Intents.all()
+intents.presences = False
+intents.typing = False
+bot = discord.Bot(intents=intents, proxy=os.getenv("PROXY"))
 
 # keys injected at runtime by update_cfg(); never persisted
 RUNTIME_KEYS = ("channel", "member")

@@ -28,7 +28,7 @@ class Func:
         for channel_name, keyword in cfg["archive_keyword"].items():
             if re.search("|".join(keyword), message.content):
                 channel = bot.get_channel(cfg["channel"][channel_name])
-                if "video" in message.attachments[0].content_type:
+                if "video" in (message.attachments[0].content_type or ""):
                     await channel.send(content=message.attachments[0].url)
                 else:
                     embed = discord.Embed(
@@ -36,7 +36,7 @@ class Func:
                     )
                     embed.set_author(
                         name=message.author.display_name,
-                        icon_url=message.author.avatar.url,
+                        icon_url=message.author.display_avatar.url,
                     )
                     embed.set_image(url=message.attachments[0].url)
                     await channel.send(embed=embed)
