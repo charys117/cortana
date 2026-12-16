@@ -1,4 +1,3 @@
-import re
 from datetime import datetime, timedelta
 
 import discord
@@ -72,31 +71,6 @@ async def warning(content, channel=None, message=None):
         await channel.send(embed=embed)
     else:
         raise ValueError("channel or message is required")
-
-
-async def modify_board(giver, quantity):
-    """
-    Modifies the board by updating the amount associated with the giver.
-
-    Args:
-        giver (str): The name of the giver.
-        quantity (int): The quantity to be added to the current amount.
-
-    Returns:
-        int: The updated amount after modification.
-    """
-    board_cfg = cfg["board"][giver]
-    board_channel = bot.get_channel(cfg["channel"][board_cfg["channel"]])
-    board = (await board_channel.history(limit=1).flatten())[0]
-    amount = int(re.search(r"\n[-0-9]+", board.content).group().strip("\n"))
-    amount += quantity
-    units = format_units(board_cfg["units"], amount)
-    new_board = f"{board_cfg['title']}\n{units}{amount}"
-    if board.author == bot.user:
-        await board.edit(content=new_board)
-    else:
-        await board_channel.send(new_board)
-    return amount
 
 
 async def daily_report(date):
