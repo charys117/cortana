@@ -7,6 +7,12 @@ All notable changes to Cortana are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-17
+
+Cortana runs on the Rust rewrite. This release is 2.0.0-rc.1 unchanged; see
+that section for what changed from 1.0.0. Roll back by pinning `=1.0.0`; the
+data stays compatible both ways.
+
 ## [2.0.0-rc.1] - 2026-12-16
 
 Cortana is rewritten in Rust. Commands, the database schema, the config, the
