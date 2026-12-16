@@ -40,7 +40,8 @@ async def on_ready():
 async def on_message(message):
     if message.author == bot.user:
         return
-    if message.channel.name in ["chat", "night", "test"]:
+    # DMChannel has no .name; getattr keeps DMs from raising on every message
+    if getattr(message.channel, "name", None) in ["chat", "night", "test"]:
         if message.attachments and message.content:
             await Func.archive_keyword(message)
         elif "https://" in message.content or "http://" in message.content:
