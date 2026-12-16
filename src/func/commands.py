@@ -115,6 +115,11 @@ class Cmd:
             message: The message with command
         """
         _, receiver = identify(message)
+        if receiver is None:
+            await warning("只有配对的两位成员可以使用", message=message)
+            return
+        # ack first: the Bark push can outlast Discord's 3 s response window
+        await message.defer()
         post = cfg["bark"]["post"].copy()
         post["body"] = cfg["awake_notify"][receiver]
         await httpx_client.post(url=cfg["bark"][receiver], data=post)
@@ -158,6 +163,10 @@ class Cmd:
             message: The message with command
         """
         _, receiver = identify(message)
+        if receiver is None:
+            await warning("只有配对的两位成员可以使用", message=message)
+            return
+        await message.defer()
         post = cfg["bark"]["post"].copy()
         post["body"] = "⚠️检测到戳戳⚠️检测到戳戳⚠️"
         await httpx_client.post(url=cfg["bark"][receiver], data=post)
@@ -178,6 +187,9 @@ class Cmd:
         if sender is None:
             await warning("只有配对的两位成员可以记录积分", message=message)
             return
+        # ack first: the board fetch + edit and the #record post below are
+        # three REST round trips, too close to Discord's 3 s response window
+        await message.defer()
         try:
             await ensure_state()
         except Exception as e:
@@ -235,20 +247,22 @@ class Cmd:
                         timestamp=m.created_at,
                     )
                     embed.set_author(
-                        name=m.author.display_name, icon_url=m.author.avatar.url
+                        name=m.author.display_name, icon_url=m.author.display_avatar.url
                     )
                     bundle.append(embed)
                 for att in m.attachments:
-                    if att.content_type.startswith("image"):
+                    content_type = att.content_type or ""
+                    if content_type.startswith("image"):
                         embed = discord.Embed(
                             color=m.author.color, timestamp=m.created_at
                         )
                         embed.set_author(
-                            name=m.author.display_name, icon_url=m.author.avatar.url
+                            name=m.author.display_name,
+                            icon_url=m.author.display_avatar.url,
                         )
                         embed.set_image(url=att.url)
                         bundle.append(embed)
-                    elif att.content_type.startswith("video"):
+                    elif content_type.startswith("video"):
                         if bundle:
                             await message.channel.send(embeds=bundle)
                             bundle = []
@@ -353,8 +367,10 @@ class Cmd:
                 if new_disname == cfg["cortana"][name]["display_name"]:
                     new_name = name
                     break
-            await cortana.shift(new_name)
+            # ack before the avatar upload: Discord rate-limits avatar changes
+            # hard, and a waited-out 429 would blow the 3 s response window
             await interaction.response.defer()
+            await cortana.shift(new_name)
             embed = discord.Embed(
                 description=cortana.get_lyric("online"), color=cortana.color
             )

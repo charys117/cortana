@@ -27,7 +27,7 @@ def make_message(content, attachments=()):
         author=SimpleNamespace(
             display_name="alice",
             color=0x123456,
-            avatar=SimpleNamespace(url="https://cdn.test/alice.png"),
+            display_avatar=SimpleNamespace(url="https://cdn.test/alice.png"),
         ),
         add_reaction=AsyncMock(),
         guild=None,
@@ -55,6 +55,15 @@ class TestArchiveKeyword:
         await Func.archive_keyword(message)
 
         assert archive_env.channel.send.call_args.kwargs["content"] == att.url
+
+    async def test_attachment_without_content_type_is_archived(self, archive_env):
+        # Discord omits content_type for some uploads; this used to TypeError
+        att = SimpleNamespace(content_type=None, url="https://cdn.test/a.bin")
+        message = make_message("food pic", [att])
+
+        await Func.archive_keyword(message)
+
+        assert archive_env.channel.send.call_args.kwargs["embed"].image.url == att.url
 
     async def test_no_keyword_no_archive(self, archive_env):
         att = SimpleNamespace(content_type="image/png", url="https://cdn.test/a.png")
