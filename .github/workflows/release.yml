@@ -1,0 +1,125 @@
+name: Release
+
+# A release is a change of /VERSION on main. When main's VERSION has no
+# matching tag yet, this workflow pushes the image (X.Y.Z, X.Y, X, latest and
+# sha-<commit>; a pre-release such as 2.0.0-rc.1 gets only its own tag and
+# sha-<commit>), then creates the git tag vX.Y.Z and a GitHub Release whose
+# notes are the version's CHANGELOG.md section. Pushes without a version bump
+# release nothing. Flux deploys new stable versions from the semver tags.
+#
+# Re-run a failed release with "Run workflow" (it is idempotent: a version
+# that already has a tag is skipped).
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read VERSION
+        id: v
+        run: |
+          tags=$(git ls-remote --tags --refs origin 'v*' | cut -f2)
+          python3 scripts/release.py check $tags
+          version=$(python3 scripts/release.py version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if echo "$tags" | grep -qx "refs/tags/v$version"; then
+            echo "v$version is already released, nothing to do"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+          if python3 scripts/release.py is-prerelease; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    name: Publish v${{ needs.prepare.outputs.version }}
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: |
+            ghcr.io/${{ github.repository }}
+          # pre-releases only get their own version tag (metadata-action
+          # skips {{major}} and {{major}}.{{minor}} for them)
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}},value=v${{ env.VERSION }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ env.VERSION }}
+            type=semver,pattern={{major}},value=v${{ env.VERSION }}
+            type=raw,value=latest,enable=${{ env.PRERELEASE == 'false' }}
+            type=sha
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          # The cluster's nodes are all amd64; an arm64 build under qemu only slowed CI.
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            CORTANA_VERSION=${{ env.VERSION }}
+            CORTANA_COMMIT=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Tag only after the image exists, so every vX.Y.Z tag has an image.
+      - name: Tag and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/release.py notes > "$RUNNER_TEMP/notes.md"
+          flags=""
+          if [ "$PRERELEASE" = "true" ]; then flags="--prerelease"; else flags="--latest"; fi
+          gh release create "v$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            $flags

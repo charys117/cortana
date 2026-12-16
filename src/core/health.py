@@ -12,6 +12,7 @@ import os
 import time
 
 from src.core.init import bot
+from src.core.version import COMMIT, VERSION
 
 GRACE_SECONDS = float(os.environ.get("CORTANA_HEALTH_GRACE_SECONDS", "300"))
 
@@ -62,6 +63,8 @@ def status():
     healthy = ready and not closed and (connected or down_for <= GRACE_SECONDS)
     latency = bot.latency
     return healthy, {
+        "version": VERSION,
+        "commit": COMMIT,
         "ready": ready,
         "closed": closed,
         "disconnected_seconds": round(down_for, 1),

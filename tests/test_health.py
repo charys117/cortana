@@ -69,3 +69,11 @@ async def test_reconnect_clears_disconnect(client, fake_bot, monkeypatch):
 async def test_infinite_latency_is_reported_as_none(fake_bot):
     fake_bot.latency = float("inf")
     assert health.status()[1]["latency_ms"] is None
+
+
+async def test_healthz_reports_version(client, fake_bot):
+    from src.core.version import COMMIT, VERSION
+
+    body = await (await client.get("/healthz")).json()
+    assert body["version"] == VERSION
+    assert body["commit"] == COMMIT

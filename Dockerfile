@@ -35,10 +35,17 @@ COPY --from=builder /app/.venv .venv
 COPY src/ src/
 COPY --from=webbuilder /src/web/static/ src/web/static/
 COPY alembic/ alembic/
-COPY run.py alembic.ini ./
+COPY run.py alembic.ini VERSION ./
 
 # Compile application code to bytecode
 RUN python -m compileall src/ run.py
+
+# Set by the release workflow from the git tag and commit; shown in the
+# startup log and in /healthz (see src/core/version.py)
+ARG CORTANA_VERSION=""
+ARG CORTANA_COMMIT=""
+ENV CORTANA_VERSION=${CORTANA_VERSION} \
+    CORTANA_COMMIT=${CORTANA_COMMIT}
 
 # Config web UI
 EXPOSE 8080
