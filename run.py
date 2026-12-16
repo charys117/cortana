@@ -4,12 +4,14 @@ from datetime import time as datetime_time
 
 from discord.ext import tasks
 
+import src.core.health
 import src.core.listeners  # noqa: F401  registers real-time archive listeners
 from src.core.cortana import cortana
 from src.core.init import Log, bot, cfg, cfg_change_hooks, update_cfg
 from src.core.tools import warning
 from src.func.commands import Cmd
 from src.func.functions import Func
+from src.func.views import ensure_state, state_enabled
 from src.web.server import start_web
 
 log = Log.get("main")
@@ -27,6 +29,11 @@ async def on_ready():
     update_cfg()
     cortana.init()
     await start_web()
+    if state_enabled():
+        try:
+            await ensure_state()
+        except Exception:
+            log.exception("importing the legacy interaction state failed")
 
 
 @bot.event

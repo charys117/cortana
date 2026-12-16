@@ -30,6 +30,23 @@ stored in plaintext. Generate a key with
 `python -m src.core.mediacrypto <file.enc>`. **Losing the key means losing
 every encrypted file** — keep a copy of it outside the cluster.
 
+# Scores, Bounties and Badges
+
+`/record`, `/bonus` + `/done` and `/award` keep their state in PostgreSQL
+(`scores` + `score_events`, `bounties`, `badges`); the board, bounty and badge
+messages in Discord are drawn from those tables, and the ids of the drawn
+messages live in `bot_state`. On the first start after migration 003 the bot
+imports the existing boards, embed bounties and badges from the Discord
+channels once (marker `legacy_import_v1` in `bot_state`). These commands need
+`DATABASE_URL`.
+
+# Health
+
+`GET /healthz` (no token needed) answers 200 while the bot is connected to the
+Discord gateway and 503 once it has been ready-less or disconnected for longer
+than `CORTANA_HEALTH_GRACE_SECONDS` (default 300). Use it for Kubernetes
+startup/liveness probes and uptime checks; `/` only proves the web server runs.
+
 # Web Config UI
 
 The bot serves a config editor (default `http://<host>:8080`) once it is ready:
@@ -67,6 +84,11 @@ with `/api` proxied to a locally running bot on port 8080.
   `postgresql://cortana:...@postgres:5432/cortana`
 - `ARCHIVE_MEDIA_KEY` — base64 32-byte key enabling media encryption at rest;
   strongly recommended
+- `CORTANA_DB_WAIT_SECONDS` — how long startup waits for PostgreSQL to accept
+  connections, default 300 (the image runs `python -m src.core.waitdb` before
+  the migration)
+- `CORTANA_HEALTH_GRACE_SECONDS` — gateway outage tolerated by `/healthz`,
+  default 300
 - `PROXY` — optional HTTP proxy for Discord/httpx
 
 # Development
@@ -79,6 +101,8 @@ uv sync            # installs dev deps (ruff, pytest)
 uv run ruff check .
 uv run ruff format --check .
 uv run pytest
+# database tests run only against a disposable database:
+TEST_DATABASE_URL=postgresql://postgres@localhost/cortana_test uv run pytest
 ```
 
 Images are built and pushed to GHCR by `docker-build.yml` on pushes to

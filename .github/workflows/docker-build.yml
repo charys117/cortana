@@ -23,9 +23,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -54,7 +51,8 @@ jobs:
           context: .
           # If your Dockerfile is not at the repo root, change this path
           file: ./Dockerfile
-          platforms: linux/amd64,linux/arm64
+          # The cluster's nodes are all amd64; an arm64 build under qemu only slowed CI.
+          platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
