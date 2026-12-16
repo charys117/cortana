@@ -1,7 +1,9 @@
 [project]
 name = "cortana"
+# The release version lives in /VERSION (see CHANGELOG.md); this project is
+# not packaged, so this field is an unused placeholder.
 version = "0.1.0"
-description = "Add your description here"
+description = "Discord bot for a private server"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
