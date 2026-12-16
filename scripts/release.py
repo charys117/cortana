@@ -1,14 +1,13 @@
-#!/usr/bin/env python3
 """Release helper: the version lives in /VERSION, release notes in /CHANGELOG.md.
 
 Language-agnostic on purpose (stdlib only), so it outlives the Python bot.
+Run it as `python3 scripts/release.py <command>`:
 
-    scripts/release.py version             print VERSION (validated)
-    scripts/release.py check [--tags T..]  validate VERSION + CHANGELOG; with
-                                           existing tags, also refuse a version
-                                           lower than the newest release
-    scripts/release.py notes [VERSION]     print the CHANGELOG section
-    scripts/release.py is-prerelease       exit 0 if VERSION is a pre-release
+    version          print VERSION (validated)
+    check [TAG ...]  validate VERSION + CHANGELOG; given the existing tags,
+                     also refuse a version lower than the newest release
+    notes [VERSION]  print the CHANGELOG section
+    is-prerelease    exit 0 if VERSION is a pre-release
 """
 
 import re
@@ -86,7 +85,7 @@ def main(argv):
     elif cmd == "check":
         version = read_version()
         changelog_notes(version)
-        tags = [t.removeprefix("refs/tags/") for t in args if t != "--tags"]
+        tags = [t.removeprefix("refs/tags/") for t in args]
         released = [t[1:] for t in tags if t.startswith("v") and SEMVER.match(t[1:])]
         if released:
             newest = max(released, key=sort_key)
