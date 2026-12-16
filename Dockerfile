@@ -1,55 +1,49 @@
-FROM node:22-alpine AS webbuilder
+# Web UI (Vite + Vue 3) -> /web/dist
+FROM node:22-alpine AS web
 
 WORKDIR /web
-
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
-
 COPY web/ ./
-# vite outDir is ../src/web/static -> /src/web/static in this stage
 RUN npm run build
 
-FROM ghcr.io/astral-sh/uv:python3.12-trixie-slim AS builder
+# Bot (Rust) -> /build/target/release/cortana
+FROM rust:1.97-slim-trixie AS build
 
+WORKDIR /build
 
-WORKDIR /app
+# Dependencies first, so a source change doesn't rebuild them. VERSION is a
+# placeholder here: build.rs reads it, and the real one would invalidate
+# this layer on every release.
+COPY Cargo.toml Cargo.lock build.rs ./
+RUN mkdir src && echo 'fn main() {}' > src/main.rs && echo 0.0.0 > VERSION \
+    && cargo build --release --locked \
+    && rm -rf src target/release/cortana target/release/deps/cortana-* \
+       target/release/.fingerprint/cortana-*
 
-# Copy manifests
-COPY pyproject.toml uv.lock ./
-
-# Create .venv
-RUN uv sync --frozen --no-dev --compile-bytecode --no-cache
-
-# Runner
-FROM python:3.12-slim-trixie AS runner
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PATH="/app/.venv/bin:${PATH}"
-
-WORKDIR /app
-
-
-# Copy .venv and application code
-COPY --from=builder /app/.venv .venv
+COPY VERSION ./
+COPY migrations/ migrations/
 COPY src/ src/
-COPY --from=webbuilder /src/web/static/ src/web/static/
-COPY alembic/ alembic/
-COPY run.py alembic.ini VERSION ./
+RUN cargo build --release --locked
 
-# Compile application code to bytecode
-RUN python -m compileall src/ run.py
+# Runtime: glibc + CA certificates, no shell
+FROM gcr.io/distroless/cc-debian13 AS runner
+
+WORKDIR /app
+COPY --from=build /build/target/release/cortana /app/cortana
+COPY --from=web /web/dist/ web/dist/
+COPY src/assets/ src/assets/
+COPY VERSION ./
 
 # Set by the release workflow from the git tag and commit; shown in the
-# startup log and in /healthz (see src/core/version.py)
+# startup log and in /healthz
 ARG CORTANA_VERSION=""
 ARG CORTANA_COMMIT=""
 ENV CORTANA_VERSION=${CORTANA_VERSION} \
     CORTANA_COMMIT=${CORTANA_COMMIT}
 
-# Config web UI
+# Web UI, archive API and /healthz
 EXPOSE 8080
 
-# Wait for PostgreSQL (it can come up after the bot on a node reboot), apply
-# DB migrations (needs DATABASE_URL), then start the bot
-CMD ["sh", "-c", "python -m src.core.waitdb && alembic upgrade head && exec python run.py"]
+# Waits for PostgreSQL, applies migrations, then starts the bot
+ENTRYPOINT ["/app/cortana"]
