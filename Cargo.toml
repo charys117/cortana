@@ -1,0 +1,47 @@
+[package]
+name = "cortana"
+# placeholder: the release version lives in /VERSION (read at build time)
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[dependencies]
+anyhow = "1"
+aes-gcm = "0.10"
+axum = "0.8"
+base64 = "0.22"
+bytes = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+futures-util = { version = "0.3", default-features = false }
+hex = "0.4"
+mime_guess = "2"
+rand = "0.9"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream", "form", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml_ng = "0.10"
+sha1 = "0.10"
+sha2 = "0.10"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "chrono", "json", "macros", "tls-rustls-ring-webpki"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "fs", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tower-http = { version = "0.7", features = ["fs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+twilight-cache-inmemory = { version = "0.18", features = ["permission-calculator"] }
+twilight-gateway = { version = "0.18", default-features = false, features = ["rustls-webpki-roots", "twilight-http", "zstd"] }
+twilight-http = { version = "0.18", default-features = false, features = ["rustls-webpki-roots", "decompression"] }
+twilight-model = "0.18"
+twilight-standby = "0.18"
+
+[dev-dependencies]
+tower = { version = "0.5", default-features = false, features = ["util"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+panic = "abort"

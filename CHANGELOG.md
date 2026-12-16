@@ -7,6 +7,47 @@ All notable changes to Cortana are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0-rc.1] - 2026-12-16
+
+Cortana is rewritten in Rust. Commands, the database schema, the config, the
+encrypted media format and the web UI stay compatible with 1.0.0, so 1.0.0
+can be rolled back to without touching data.
+
+### Changed
+
+- The bot is one Rust binary (twilight, sqlx, axum) on a distroless image,
+  replacing Python, py-cord, aiohttp and Alembic. Migrations run inside the
+  bot at startup and keep the `alembic_version` table.
+- Every slash command acknowledges Discord before doing slow work, so none
+  can time out.
+- The web server starts before the Discord gateway; `/healthz` answers 503
+  with `ready: false` until the gateway is connected.
+- The daily report counts yesterday's messages from the archive (after a
+  quick sync of the chat channel) instead of paging through Discord, in the
+  order people first wrote, without deleted messages.
+- Web UI auth: the token is sent as a Bearer header and kept in an HttpOnly
+  cookie scoped to `/api`; tokens in URLs are no longer accepted.
+- `GET /api/config` masks Bark device keys; saving the masked value keeps
+  the stored key.
+- Pins are paged, so channels with more than 50 pins archive completely.
+- `PROXY` applies to Bark and media downloads only; the Discord connection
+  no longer goes through it.
+- Logs come from `tracing` (filter with `CORTANA_LOG`) and include how long
+  each command and sync took.
+
+### Added
+
+- Encrypted media in the archive browser supports HTTP range requests, so
+  videos seek and start playing without a full download.
+- `cortana migrate`, `cortana genkey`, `cortana decrypt`, `cortana version`.
+- `listen_channels` is accepted by config validation.
+
+### Fixed
+
+- `/sync` is limited to the paired members and server admins.
+- Messages are downloaded once even when a listener and a sync see them at
+  the same time.
+
 ## [1.0.0] - 2026-12-16
 
 First versioned release. It covers everything up to and including #20, plus

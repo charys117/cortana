@@ -12,6 +12,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   lint:
     name: Lint
@@ -20,22 +23,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.97
         with:
-          enable-cache: true
+          components: rustfmt, clippy
 
-      - name: Check lockfile is up to date
-        run: uv lock --check
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
 
-      - name: Install dependencies
-        run: uv sync --locked
+      - name: rustfmt
+        run: cargo fmt --check
 
-      - name: Ruff lint
-        run: uv run ruff check . --output-format github
-
-      - name: Ruff format
-        run: uv run ruff format --check .
+      - name: clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       # VERSION must be valid semver, have a CHANGELOG section and not go
       # below the newest released tag (see scripts/release.py)
@@ -45,7 +45,7 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
-    # throwaway database for tests/test_state_db.py (skipped without it)
+    # throwaway database for the database tests (skipped without it)
     services:
       postgres:
         image: postgres:18
@@ -65,16 +65,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.97
 
-      - name: Install dependencies
-        run: uv sync --locked
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
 
       - name: Run tests
-        run: uv run pytest
+        run: cargo test --locked
+
+  web:
+    name: Web UI build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build
+        working-directory: web
+        run: npm ci && npm run build
 
   docker:
     name: Docker build
@@ -96,15 +112,22 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64
           push: false
+          load: true
+          tags: cortana:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: |
+          docker run --rm cortana:ci version
+          docker image ls cortana:ci
 
   # Single aggregate check for branch protection: require only "CI passed"
   # instead of listing every job.
   ci-passed:
     name: CI passed
     if: always()
-    needs: [lint, test, docker]
+    needs: [lint, test, web, docker]
     runs-on: ubuntu-latest
     steps:
       - name: Verify all jobs succeeded

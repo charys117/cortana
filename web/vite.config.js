@@ -4,7 +4,7 @@ import AutoImport from "unplugin-auto-import/vite";
 import Components from "unplugin-vue-components/vite";
 import { ElementPlusResolver } from "unplugin-vue-components/resolvers";
 
-// Build output is served by src/web/server.py (aiohttp).
+// Build output (web/dist) is served by the bot's web server (src/web/mod.rs).
 export default defineConfig({
   plugins: [
     vue(),
@@ -14,7 +14,7 @@ export default defineConfig({
     Components({ resolvers: [ElementPlusResolver()], dts: false }),
   ],
   build: {
-    outDir: "../src/web/static",
+    outDir: "dist",
     emptyOutDir: true,
   },
   server: {
