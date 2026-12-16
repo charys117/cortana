@@ -37,6 +37,11 @@ jobs:
       - name: Ruff format
         run: uv run ruff format --check .
 
+      # VERSION must be valid semver, have a CHANGELOG section and not go
+      # below the newest released tag (see scripts/release.py)
+      - name: Version and changelog
+        run: python3 scripts/release.py check $(git ls-remote --tags --refs origin 'v*' | cut -f2)
+
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -73,8 +78,8 @@ jobs:
 
   docker:
     name: Docker build
-    # Push builds are covered by docker-build.yml; here we only verify
-    # the image still builds so broken Dockerfiles can't merge.
+    # Images are published by release.yml; here we only verify the image
+    # still builds so broken Dockerfiles can't merge.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:

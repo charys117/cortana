@@ -9,12 +9,14 @@ import src.core.listeners  # noqa: F401  registers real-time archive listeners
 from src.core.cortana import cortana
 from src.core.init import Log, bot, cfg, cfg_change_hooks, update_cfg
 from src.core.tools import warning
+from src.core.version import COMMIT, VERSION
 from src.func.commands import Cmd
 from src.func.functions import Func
 from src.func.views import ensure_state, state_enabled
 from src.web.server import start_web
 
 log = Log.get("main")
+log.info(f"Cortana {VERSION} (commit {COMMIT}) starting")
 
 
 def _daily_time():
@@ -25,7 +27,7 @@ def _daily_time():
 
 @bot.event
 async def on_ready():
-    log.info(f"We have logged in as {bot.user}")
+    log.info(f"We have logged in as {bot.user} (Cortana {VERSION})")
     update_cfg()
     cortana.init()
     await start_web()

@@ -90,6 +90,8 @@ with `/api` proxied to a locally running bot on port 8080.
 - `CORTANA_HEALTH_GRACE_SECONDS` — gateway outage tolerated by `/healthz`,
   default 300
 - `PROXY` — optional HTTP proxy for Discord/httpx
+- `CORTANA_VERSION` / `CORTANA_COMMIT` — baked into release images by the
+  build; a local run reports `<VERSION>+local`
 
 # Development
 
@@ -105,5 +107,30 @@ uv run pytest
 TEST_DATABASE_URL=postgresql://postgres@localhost/cortana_test uv run pytest
 ```
 
-Images are built and pushed to GHCR by `docker-build.yml` on pushes to
-`main`/`master` and on `v*` / `release-*` tags only.
+Images are built and pushed to GHCR only by `release.yml`, when `VERSION`
+changes on `main` (see Releases below).
+
+# Releases
+
+Cortana uses [Semantic Versioning](https://semver.org/). The version lives in
+[`VERSION`](VERSION) and nowhere else; [`CHANGELOG.md`](CHANGELOG.md) holds one
+section per version.
+
+To ship a change, bump `VERSION` and move its `[Unreleased]` notes into a new
+`## [X.Y.Z] - YYYY-MM-DD` section, in the same PR or a follow-up. When that
+reaches `main`, `.github/workflows/release.yml` pushes
+`ghcr.io/charys117/cortana:X.Y.Z` (plus `X.Y`, `X`, `latest` and
+`sha-<commit>`), then tags `vX.Y.Z` and publishes a GitHub Release with that
+changelog section. Merges without a version bump build nothing. A pre-release
+version such as `2.0.0-rc.1` is published under its own tag only, as a GitHub
+pre-release, and is never picked up by the cluster.
+
+- **patch** (`1.0.1`): fixes, no behaviour change anyone needs to know about
+- **minor** (`1.1.0`): new commands or features, compatible config and data
+- **major** (`2.0.0`): breaking changes to commands, config, data or the
+  runtime (the planned Rust rewrite ships as 2.0.0)
+
+The cluster's Flux `ImagePolicy` follows the newest stable semver tag. The
+running version and commit appear in the startup log and in `/healthz`.
+`scripts/release.py check` (run by CI) rejects an invalid `VERSION`, a missing
+changelog section, or a version lower than the newest release.
