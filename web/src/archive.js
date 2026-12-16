@@ -4,7 +4,7 @@
 // Message/channel/user IDs exceed Number.MAX_SAFE_INTEGER: they are strings
 // end-to-end here; ordering decisions (before/after cursors) happen server-side.
 import { reactive } from "vue";
-import { api, token } from "./api";
+import { api } from "./api";
 import { store } from "./store";
 
 export const arc = reactive({
@@ -195,12 +195,11 @@ export const mdResolve = {
   channel: (id) => arc.channels.find((c) => c.id === id)?.name,
 };
 
-// media is fetched by <img>/<video>, which cannot send the auth header;
-// the backend accepts the token as a query param instead
+// media is fetched by <img>/<video>, which cannot send the auth header; the
+// backend sets an HttpOnly cookie on the first authorized API call instead,
+// so the token never appears in a URL or an access log
 export function mediaUrl(att) {
-  if (!att.url) return null;
-  const t = token();
-  return t ? `${att.url}?token=${encodeURIComponent(t)}` : att.url;
+  return att.url || null;
 }
 
 export function fmtTime(iso) {
