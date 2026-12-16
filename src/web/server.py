@@ -168,6 +168,14 @@ async def get_guild(_request):
     )
 
 
+async def healthz(_request):
+    """Liveness of the Discord connection; unauthenticated (no /api prefix)."""
+    from src.core import health
+
+    healthy, details = health.status()
+    return web.json_response({"ok": healthy, **details}, status=200 if healthy else 503)
+
+
 async def favicon(_request):
     path = os.path.join(STATIC_DIR, "favicon.svg")
     if not os.path.exists(path):
@@ -198,6 +206,7 @@ def build_app():
     app.router.add_put("/api/config", put_config)
     app.router.add_get("/api/guild", get_guild)
     register_archive_routes(app)
+    app.router.add_get("/healthz", healthz)
     app.router.add_get("/favicon.svg", favicon)
     app.router.add_get("/avatars/{name}", get_avatar)
     assets = os.path.join(STATIC_DIR, "assets")

@@ -170,3 +170,99 @@ class SyncStatus(Base):
     last_message_id: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     message_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+
+
+# -- interaction state ------------------------------------------------------
+# Scores, bounties and badges used to live only in Discord messages and were
+# re-parsed from channel history on every command. These tables are now the
+# source of truth; the Discord messages are rendered views of them.
+
+
+class Score(Base):
+    """Current score of one board (keyed by the board/pair name)."""
+
+    __tablename__ = "scores"
+
+    owner: Mapped[str] = mapped_column(Text, primary_key=True)
+    amount: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class ScoreEvent(Base):
+    """Append-only log of score changes (/record, bounty rewards, imports)."""
+
+    __tablename__ = "score_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    owner: Mapped[str] = mapped_column(Text, nullable=False)
+    delta: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    amount_after: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    # record | bounty | import
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    actor_id: Mapped[int | None] = mapped_column(BigInteger)
+    bounty_number: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (Index("ix_score_events_owner_id", "owner", "id"),)
+
+
+class Bounty(Base):
+    """A /bonus bounty; `number` is the user-facing #N."""
+
+    __tablename__ = "bounties"
+
+    number: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    # board whose unit the reward is paid in (the poster's pair name)
+    owner: Mapped[str | None] = mapped_column(Text)
+    author_id: Mapped[int | None] = mapped_column(BigInteger)
+    author_name: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    reward: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    time_text: Mapped[str | None] = mapped_column(Text)
+    # open | done
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="open")
+    channel_id: Mapped[int | None] = mapped_column(BigInteger)
+    message_id: Mapped[int | None] = mapped_column(BigInteger)
+    completed_by: Mapped[int | None] = mapped_column(BigInteger)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class Badge(Base):
+    """A badge granted with /award."""
+
+    __tablename__ = "badges"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    owner_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    emoji: Mapped[str | None] = mapped_column(Text)
+    # rendered title text: field + award title, e.g. "最佳厨师金牌"
+    label: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    color: Mapped[int | None] = mapped_column(Integer)
+    awarded_by: Mapped[int | None] = mapped_column(BigInteger)
+    awarded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (Index("ix_badges_owner_id", "owner_id", "id"),)
+
+
+class BotState(Base):
+    """Small key/value store: rendered message ids, one-time import markers."""
+
+    __tablename__ = "bot_state"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    value: Mapped[dict | list | int | str] = mapped_column(JSONB, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

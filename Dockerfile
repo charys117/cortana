@@ -43,5 +43,6 @@ RUN python -m compileall src/ run.py
 # Config web UI
 EXPOSE 8080
 
-# Apply DB migrations (needs DATABASE_URL), then start the bot
-CMD ["sh", "-c", "alembic upgrade head && python run.py"]
+# Wait for PostgreSQL (it can come up after the bot on a node reboot), apply
+# DB migrations (needs DATABASE_URL), then start the bot
+CMD ["sh", "-c", "python -m src.core.waitdb && alembic upgrade head && exec python run.py"]

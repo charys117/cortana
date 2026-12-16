@@ -8,6 +8,8 @@ import coloredlogs
 import discord
 import httpx
 
+from src.core.waitdb import connect_with_retry
+
 if os.path.exists(".env"):
     import dotenv
 
@@ -64,7 +66,7 @@ async def _bootstrap_cfg():
             "DATABASE_URL not set - config runs in yaml-only mode, archive disabled"
         )
         return _load_yaml_cfg()
-    conn = await asyncpg.connect(os.environ["DATABASE_URL"])
+    conn = await connect_with_retry(os.environ["DATABASE_URL"])
     try:
         try:
             raw = await conn.fetchval("SELECT data FROM bot_config WHERE id = 1")
