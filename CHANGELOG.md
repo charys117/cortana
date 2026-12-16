@@ -9,8 +9,8 @@ All notable changes to Cortana are recorded here. The format follows
 
 ## [1.0.0] - 2026-12-16
 
-First versioned release. It covers everything up to and including #18, the
-state that has been live since 2026-12-16, plus the release tooling below.
+First versioned release. It covers everything up to and including #20, plus
+the release tooling below.
 
 ### Added
 
@@ -20,6 +20,14 @@ state that has been live since 2026-12-16, plus the release tooling below.
   `latest` and `sha-<commit>`).
 - The running version and commit show up in the startup log, in `/healthz`
   (`version`, `commit`) and in the image's OCI labels.
+
+### Fixed
+
+- Slow slash commands (`/record`, `/chuo`, `/awake`, the `/shift` picker)
+  acknowledge the interaction before their REST calls; members outside the
+  config get a warning instead of an error; default avatars, attachments
+  without a content type and DMs no longer raise. Presence and typing intents
+  are off (#20).
 
 ### Highlights so far
 
