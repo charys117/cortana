@@ -223,6 +223,27 @@ pub async fn list_badges(pool: &PgPool, owner_id: i64) -> Result<Vec<Badge>> {
     )
 }
 
+/// Every board's current amount (AI `get_scores`).
+pub async fn list_scores(pool: &PgPool) -> Result<Vec<(String, i64)>> {
+    Ok(
+        sqlx::query_as("SELECT owner, amount FROM scores ORDER BY owner")
+            .fetch_all(pool)
+            .await?,
+    )
+}
+
+/// Bounties newest first, optionally by status (AI `list_bounties`).
+pub async fn list_bounties(pool: &PgPool, status: Option<&str>, limit: i64) -> Result<Vec<Bounty>> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM bounties WHERE ($1::text IS NULL OR status = $1) \
+         ORDER BY number DESC LIMIT $2",
+    )
+    .bind(status)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?)
+}
+
 /// Messages per author in a channel between two snowflakes (#19: the daily
 /// report reads the archive instead of paging Discord history). Authors are
 /// ordered by their first message, as the 1.x report was.
@@ -297,6 +318,18 @@ mod tests {
             "second completion"
         );
         assert!(get_bounty(pool, 999).await.unwrap().is_none());
+        let open: Vec<i32> = list_bounties(pool, Some(BOUNTY_OPEN), 10)
+            .await
+            .unwrap()
+            .iter()
+            .map(|b| b.number)
+            .collect();
+        assert_eq!(open, [b.number]);
+        assert_eq!(
+            list_bounties(pool, None, 1).await.unwrap()[0].number,
+            b.number
+        );
+        assert_eq!(list_scores(pool).await.unwrap(), [("max".to_string(), 3)]);
 
         let badge = NewBadge {
             owner_id: 9,
