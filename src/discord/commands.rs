@@ -52,6 +52,13 @@ pub fn definitions() -> Value {
         ),
         cmd("sync", "手动归档同步", vec![opt("full", 5, false)]),
     ])
+    .as_array()
+    .cloned()
+    .map(|mut v| {
+        v.extend(super::ai_cmd::definitions());
+        Value::Array(v)
+    })
+    .unwrap()
 }
 
 pub async fn register(bot: &Bot) -> Result<()> {
@@ -133,6 +140,8 @@ async fn run(ctx: &Ctx, name: &str) -> Result<()> {
         "roll" => roll(ctx, int_opt(ctx, "num").unwrap_or(6)).await,
         "award" => award(ctx, &str_opt(ctx, "title"), &str_opt(ctx, "description")).await,
         "sync" => sync(ctx, bool_opt(ctx, "full").unwrap_or(false)).await,
+        "ask" => super::ai_cmd::ask(ctx).await,
+        "ai" => super::ai_cmd::admin(ctx).await,
         other => ctx.warning(&format!("未知命令: {other}")).await,
     }
 }
@@ -140,7 +149,7 @@ async fn run(ctx: &Ctx, name: &str) -> Result<()> {
 // --- Bark notifications -------------------------------------------------
 
 /// POST the Bark form (`bark.post` with `body` replaced) to the receiver.
-async fn bark(bot: &Bot, receiver: &str, body: &str) -> Result<()> {
+pub async fn bark(bot: &Bot, receiver: &str, body: &str) -> Result<()> {
     let cfg = bot.cfg();
     let url = cfg
         .str_at(&["bark", receiver])
@@ -261,38 +270,65 @@ fn not_found(e: &anyhow::Error) -> bool {
 }
 
 async fn record(ctx: &Ctx, description: &str, quantity: i64) -> Result<()> {
-    let bot = &ctx.bot;
-    let cfg = bot.cfg();
+    let cfg = ctx.bot.cfg();
     let (sender, _) = cfg.identify(ctx.user_id().get());
     let Some(sender) = sender else {
         return ctx.warning("只有配对的两位成员可以记录积分").await;
     };
     ctx.defer().await?;
+    let recorded = record_score(
+        &ctx.bot,
+        &sender,
+        &ctx.author(),
+        ctx.color(),
+        ctx.user_id().get(),
+        description,
+        quantity,
+    )
+    .await;
+    match recorded {
+        Ok((_, embed)) => ctx.respond_embed(embed).await,
+        Err(e) => ctx.warning(&format!("{e:#}")).await,
+    }
+}
+
+/// Add `quantity` to `sender`'s board, refresh the board message and log the
+/// change in #record. Shared by /record and the AI `record_score` tool.
+/// Returns the new amount and the record embed.
+pub async fn record_score(
+    bot: &Bot,
+    sender: &str,
+    author: &crate::archive::rows::Author,
+    color: u32,
+    actor_id: u64,
+    description: &str,
+    quantity: i64,
+) -> Result<(i64, Value)> {
+    let cfg = bot.cfg();
     let change = ScoreChange {
         description: Some(description),
         source: "record",
-        actor_id: Some(ctx.user_id().get() as i64),
+        actor_id: Some(actor_id as i64),
         bounty_number: None,
     };
-    let amount = match state::add_score(&bot.pool, &sender, quantity, change).await {
-        Ok(a) => a,
-        Err(e) => return ctx.warning(&format!("积分不可用: {e}")).await,
-    };
-    render_board(bot, &sender, amount).await?;
+    let amount = state::add_score(&bot.pool, sender, quantity, change)
+        .await
+        .context("积分不可用")?;
+    render_board(bot, sender, amount).await?;
     let response = cfg
-        .board(&sender)
+        .board(sender)
         .and_then(|b| b.get("response"))
         .map(value_text)
         .unwrap_or_default();
     let embed = Embed::new()
         .desc(format!("{description}{quantity:+}\n{response}: {amount}"))
-        .color(ctx.color())
-        .author_of(&ctx.author())
+        .color(color)
+        .author_of(author)
         .json();
     if let Some(ch) = bot.channel_named("record") {
         bot.send_embed(ch, embed.clone()).await?;
     }
-    ctx.respond_embed(embed).await
+    Ok((amount, embed))
 }
 
 // --- bounties -----------------------------------------------------------
@@ -504,25 +540,55 @@ async fn bonus(ctx: &Ctx) -> Result<()> {
 }
 
 async fn done(ctx: &Ctx, index: i64) -> Result<()> {
-    let bot = &ctx.bot;
     ctx.defer().await?;
-    let index = i32::try_from(index).unwrap_or(-1);
-    let bounty = match state::get_bounty(&bot.pool, index).await {
-        Ok(b) => b,
-        Err(e) => return ctx.warning(&format!("悬赏不可用: {e}")).await,
-    };
-    if bounty.is_none() {
-        return ctx.warning(&format!("找不到悬赏#{index}")).await;
+    match finish_bounty(&ctx.bot, index, ctx.user_id().get()).await {
+        Err(e) => ctx.warning(&format!("{e:#}")).await,
+        Ok(BountyDone::NotFound(n)) => ctx.warning(&format!("找不到悬赏#{n}")).await,
+        Ok(BountyDone::AlreadyDone) => ctx.warning("该悬赏之前已完成, 请重新确认").await,
+        Ok(BountyDone::Done { embed, record }) => {
+            ctx.respond_embed(embed).await?;
+            post_bounty_record(&ctx.bot, record).await
+        }
     }
-    let Some(bounty) = state::complete_bounty(&bot.pool, index, ctx.user_id().get() as i64).await?
-    else {
-        return ctx.warning("该悬赏之前已完成, 请重新确认").await;
+}
+
+/// Result of completing a bounty (/done and the AI `complete_bounty` tool).
+pub enum BountyDone {
+    NotFound(i32),
+    AlreadyDone,
+    /// `embed` congratulates; `record` (the struck-through bounty) goes to
+    /// #record once the congratulation is out
+    Done {
+        embed: Value,
+        record: Option<Value>,
+    },
+}
+
+pub async fn post_bounty_record(bot: &Bot, record: Option<Value>) -> Result<()> {
+    if let (Some(ch), Some(embed)) = (bot.channel_named("record"), record) {
+        bot.send_embed(ch, embed).await?;
+    }
+    Ok(())
+}
+
+/// Complete bounty `index` for `actor_id`: mark it done, strike it through
+/// in #bonus, unpin it and pay the reward to the issuer's board.
+pub async fn finish_bounty(bot: &Bot, index: i64, actor_id: u64) -> Result<BountyDone> {
+    let index = i32::try_from(index).unwrap_or(-1);
+    let bounty = state::get_bounty(&bot.pool, index)
+        .await
+        .context("悬赏不可用")?;
+    if bounty.is_none() {
+        return Ok(BountyDone::NotFound(index));
+    }
+    let Some(bounty) = state::complete_bounty(&bot.pool, index, actor_id as i64).await? else {
+        return Ok(BountyDone::AlreadyDone);
     };
     let emoji = *["🎉", "🎊", "🥳", "🍾", "💐"]
         .choose(&mut rand::rng())
         .unwrap();
     let cfg = bot.cfg();
-    let (_, receiver) = cfg.identify(ctx.user_id().get());
+    let (_, receiver) = cfg.identify(actor_id);
     let payer = bounty
         .owner
         .clone()
@@ -567,7 +633,7 @@ async fn done(ctx: &Ctx, index: i64) -> Result<()> {
         let change = ScoreChange {
             description: Some(&format!("悬赏#{index}")),
             source: "bounty",
-            actor_id: Some(ctx.user_id().get() as i64),
+            actor_id: Some(actor_id as i64),
             bounty_number: Some(index),
         };
         let a = state::add_score(&bot.pool, p, bounty.reward as i64, change).await?;
@@ -576,11 +642,7 @@ async fn done(ctx: &Ctx, index: i64) -> Result<()> {
     }
     let mut lines = vec![
         format!("悬赏{index}已完成{emoji}"),
-        format!(
-            "恭喜<@{}>获得{reward_emoji}x{}",
-            ctx.user_id(),
-            bounty.reward
-        ),
+        format!("恭喜<@{}>获得{reward_emoji}x{}", actor_id, bounty.reward),
     ];
     if let (Some(a), Some(p)) = (amount, payer.as_deref()) {
         let response = cfg
@@ -590,17 +652,14 @@ async fn done(ctx: &Ctx, index: i64) -> Result<()> {
             .unwrap_or_default();
         lines.push(format!("{response}: {a}"));
     }
-    ctx.respond_embed(
-        Embed::new()
-            .title("**CONGRATULATIONS!!**")
-            .desc(lines.join("\n"))
-            .json(),
-    )
-    .await?;
-    if let (Some(ch), Some(embed)) = (bot.channel_named("record"), edited) {
-        bot.send_embed(ch, embed).await?;
-    }
-    Ok(())
+    let embed = Embed::new()
+        .title("**CONGRATULATIONS!!**")
+        .desc(lines.join("\n"))
+        .json();
+    Ok(BountyDone::Done {
+        embed,
+        record: edited,
+    })
 }
 
 // --- persona ------------------------------------------------------------
@@ -1041,7 +1100,7 @@ mod tests {
     #[test]
     fn commands_deserialize() {
         let cmds: Vec<Command> = serde_json::from_value(definitions()).unwrap();
-        assert_eq!(cmds.len(), 10);
+        assert_eq!(cmds.len(), 12);
         assert_eq!(cmds[3].options[0].name, "index");
     }
 
