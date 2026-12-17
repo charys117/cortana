@@ -1,6 +1,7 @@
 //! The Discord side: shared bot context, gateway loop, commands and the
 //! jobs that post to Discord.
 
+pub mod ai_cmd;
 pub mod commands;
 pub mod daily;
 pub mod gateway;
@@ -88,6 +89,8 @@ pub struct Bot {
     pub daily_time: watch::Sender<(u32, u32)>,
     pub version: &'static str,
     pub commit: &'static str,
+    /// model client, tools, sessions and usage for the AI commands
+    pub ai: crate::ai::Runtime,
 }
 
 impl Bot {
@@ -145,6 +148,7 @@ impl Bot {
             daily_time,
             version,
             commit,
+            ai: crate::ai::Runtime::from_env(),
         }))
     }
 

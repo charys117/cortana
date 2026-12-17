@@ -330,6 +330,21 @@ impl Ctx {
         self.respond_embed(warning_embed(text)).await
     }
 
+    /// Replace the first response (after `defer`, this is how the answer
+    /// lands; also used for progress updates).
+    pub async fn edit_original(&self, body: Value) -> Result<()> {
+        let app = self.bot.app_id()?;
+        let bytes = serde_json::to_vec(&body)?;
+        self.bot
+            .http
+            .interaction(app)
+            .update_response(&self.inter.token)
+            .payload_json(&bytes)
+            .await
+            .context("interaction edit")?;
+        Ok(())
+    }
+
     /// The message our first response created (for later edits).
     pub async fn original(&self) -> Result<Message> {
         let app = self.bot.app_id()?;
