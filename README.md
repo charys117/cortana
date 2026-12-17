@@ -48,6 +48,33 @@ Slow commands answer Discord at once ("thinking") and finish afterwards, so
 no command times out. `/sync` is limited to the paired members and server
 admins (Manage Server).
 
+# AI
+
+`/ask prompt [loop] [new]` asks Cortana through a language model that can
+call Cortana's own features as tools. `/ai status|tools|loops|session|reset`
+shows (privately) whether AI is set up, the tools, the loops, and your
+conversation in the channel, or clears it. Only the paired members and
+server admins may use either.
+
+- **Model**: any OpenAI-compatible Chat Completions endpoint, by default the
+  in-cluster LiteLLM (`CORTANA_LLM_BASE_URL`, key in `CORTANA_LLM_API_KEY`,
+  model name in `ai.model`).
+- **Loops** (`ai.loops`): a named recipe of system prompt, tool selection
+  (`*` = all, `read` = read-only tools, or names), model, step and tool-call
+  limits, timeout and whether it remembers the conversation. Built in:
+  `chat` (multi-step, all tools) and `quick` (one call, no tools, no memory).
+- **Tools** (`src/ai/tools.rs`): read tools run freely; tools that change
+  Cortana's data (`record_score`, `complete_bounty`) or act outside it
+  (`poke_partner`, `shift_persona`) post 确认/取消 buttons that only the asker
+  can press, and run only on 确认. Runs nobody watches can only read.
+- **Limits**: steps, tool calls, whole-run and per-tool timeouts, and a daily
+  token budget shared by everyone (`ai.daily_token_budget`).
+- **Memory**: conversations live in memory per channel, user and loop, expire
+  after `ai.session_ttl_minutes` and are lost on restart.
+
+Planned features plug in through `src/ai/ext.rs` (web search, archive
+search, a scheduler that posts to a channel).
+
 # Health
 
 `GET /healthz` (no token needed) answers 200 while the bot is connected to the
@@ -109,6 +136,10 @@ with `/api` proxied to a locally running bot on port 8080.
   `info,sqlx=warn,twilight_gateway=info,twilight_http=warn`
 - `CORTANA_ASSETS` / `CORTANA_STATIC_DIR` — persona avatars and the built web
   UI, default `src/assets` and `web/dist` (relative to the working directory)
+- `CORTANA_LLM_BASE_URL` — OpenAI-compatible API base for `/ask`, default
+  `http://litellm.litellm.svc.cluster.local/v1`
+- `CORTANA_LLM_API_KEY` — API key for it (a LiteLLM virtual key); AI stays off
+  without it
 - `CORTANA_VERSION` / `CORTANA_COMMIT` — baked into release images by the
   build; a local run reports `<VERSION>+local`
 

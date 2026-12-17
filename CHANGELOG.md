@@ -7,6 +7,24 @@ All notable changes to Cortana are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- AI framework (`src/ai`): an OpenAI-compatible model client (LiteLLM by
+  default), a tool registry with Cortana's features as tools, configurable
+  loops (`ai.loops`), in-memory conversations, confirmation buttons for tools
+  that change data or act outside, and limits on steps, tool calls, time and
+  daily tokens. Extension points for web search, archive search and a
+  scheduler, not yet implemented.
+- `/ask` and `/ai status|tools|loops|session|reset`, for the paired members
+  and server admins.
+- Config key `ai` and environment variables `CORTANA_LLM_BASE_URL` and
+  `CORTANA_LLM_API_KEY`. No schema change.
+
+### Changed
+
+- `/record` and `/done` share their logic with the AI tools. An error while
+  redrawing the board now shows as a warning instead of "命令执行失败".
+
 ## [2.0.0] - 2026-12-17
 
 Cortana runs on the Rust rewrite. This release is 2.0.0-rc.1 unchanged; see
