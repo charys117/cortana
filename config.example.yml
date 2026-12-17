@@ -77,3 +77,26 @@ daily:
   # whether the nightly archive sweep posts its completion summary; the sweep
   # itself always runs (safety net behind real-time archiving), failures warn
   archive_notify: true
+# AI (/ask, /ai). Optional: without ai.model or CORTANA_LLM_API_KEY the
+# commands answer that AI is not set up. See "AI" in the README.
+ai:
+  # a model name your LiteLLM serves
+  model: ""
+  # extra instructions after the built-in system prompt
+  system: ""
+  default_loop: chat
+  # tokens per UTC day across everyone; 0 = unlimited
+  daily_token_budget: 300000
+  session_ttl_minutes: 60
+  session_max_messages: 40
+  max_steps: 6
+  max_tool_calls: 12
+  max_output_tokens: 1024
+  timeout_secs: 180
+  # extra loops, or overrides of the built-in chat and quick loops
+  loops:
+    bounty:
+      description: 悬赏助手
+      system: 只处理悬赏相关的问题。
+      tools: [list_bounties, complete_bounty, get_scores]
+      max_steps: 4

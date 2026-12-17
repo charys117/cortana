@@ -5,6 +5,7 @@
 //! server -> gateway. /healthz answers from the start and turns healthy once
 //! the gateway is ready (#13).
 
+mod ai;
 mod archive;
 mod config;
 mod db;

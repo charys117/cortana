@@ -90,6 +90,7 @@ const SCHEMA: &[(&str, &str)] = &[
     ("archive", "dict"),
     ("daily", "dict"),
     ("listen_channels", "list"),
+    ("ai", "dict"),
 ];
 const REQUIRED: [&str; 4] = ["guild_id", "emoji", "cortana", "board"];
 
